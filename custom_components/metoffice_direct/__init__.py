@@ -155,7 +155,7 @@ def register_air_quality_action(hass):
                 hours = air_quality.POLLUTANTS[pollutant][2]
                 async with session.get(
                     f"{air_quality.SOS_URL}/timeseries/{series['id']}/getData",
-                    params={"timespan": air_quality.window_for(hours, now)},
+                    params={"timespan": air_quality.window_for(max(hours, 6), now)},
                     timeout=timeout,
                 ) as response:
                     response.raise_for_status()
