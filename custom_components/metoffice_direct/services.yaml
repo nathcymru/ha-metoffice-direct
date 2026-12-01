@@ -38,3 +38,6 @@ get_long_range:
 get_air_quality:
   name: Get air quality
   description: Return the Daily Air Quality Index for the home location, with current readings from the nearest monitoring stations and the five day forecast.
+get_warning_areas:
+  name: Get warning areas
+  description: Return the outline of each warning in force or due for the home location, with the home position.

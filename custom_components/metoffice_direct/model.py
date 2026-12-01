@@ -374,6 +374,26 @@ def warning_summary(payload, now, latitude, longitude, regions):
     }
 
 
+def warning_geometries(payload, identifiers):
+    """Outline of each wanted warning, from the newest version of it in the snapshot."""
+    wanted = {str(i) for i in identifiers}
+    found = {}
+    features = payload.get("features", []) if isinstance(payload, dict) else []
+    for feature in features:
+        props = feature.get("properties", {}) if isinstance(feature, dict) else {}
+        identifier = str(props.get("warningId", ""))
+        geometry = feature.get("geometry") if isinstance(feature, dict) else None
+        if identifier not in wanted or not isinstance(geometry, dict):
+            continue
+        if geometry.get("type") not in ("Polygon", "MultiPolygon"):
+            continue
+        changed = timestamp(props.get("modifiedDate", props.get("issuedDate")))
+        previous = found.get(identifier)
+        if previous is None or (changed and (previous[0] is None or changed >= previous[0])):
+            found[identifier] = (changed, geometry)
+    return {key: value[1] for key, value in found.items()}
+
+
 def parse_bpf_series(payload, wanted, parameter_metadata=None):
     """Keep every returned percentile for the wanted parameters; nothing is guessed or merged."""
     if not isinstance(payload, dict) or not isinstance(payload.get("coverages"), list):

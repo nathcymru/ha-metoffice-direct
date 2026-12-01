@@ -20,7 +20,7 @@ from .capabilities import register_capability_action
 from .const import DOMAIN, ROOTS
 from .coordinator import ProviderCoordinator
 from .maps import MapCoordinator, MapImageView
-from .model import spot_series, timestamp
+from .model import spot_series, timestamp, warning_geometries
 
 PLATFORMS = [Platform.WEATHER, Platform.SENSOR, Platform.BINARY_SENSOR]
 CONFIG_SCHEMA = vol.Schema(
@@ -127,6 +127,33 @@ def register_long_range_action(hass):
     )
 
 
+def register_warning_areas_action(hass):
+    """Expose the outline of each warning in force or due for the home location."""
+    if hass.services.has_service(DOMAIN, "get_warning_areas"):
+        return
+
+    async def get_warning_areas(call):
+        runtime = hass.data.get(DOMAIN, {}).get("runtime")
+        coordinator = runtime.coordinators.get("warnings") if runtime else None
+        if coordinator is None:
+            raise ServiceValidationError("Warnings are not configured")
+        summary = coordinator.warnings()
+        if summary is None:
+            return {"available": False, "areas": {}}
+        outlines = warning_geometries(
+            coordinator.data["payload"], [item["id"] for item in summary["warnings"]]
+        )
+        return {
+            "available": True,
+            "home": {"latitude": hass.config.latitude, "longitude": hass.config.longitude},
+            "areas": outlines,
+        }
+
+    hass.services.async_register(
+        DOMAIN, "get_warning_areas", get_warning_areas, supports_response=SupportsResponse.ONLY
+    )
+
+
 def register_air_quality_action(hass):
     """Expose the Daily Air Quality Index for the home location from the public UK-AIR feeds."""
     if hass.services.has_service(DOMAIN, "get_air_quality"):
@@ -187,6 +214,7 @@ async def async_setup(hass, config):
     register_forecast_series_action(hass)
     register_long_range_action(hass)
     register_air_quality_action(hass)
+    register_warning_areas_action(hass)
     data = hass.data.setdefault(DOMAIN, {})
     if not data.get("view_registered"):
         hass.http.register_view(MapImageView())
