@@ -116,3 +116,24 @@ LONG_RANGE_FIELDS = (
     "windFromDirection10mMean",
 )
 LONG_RANGE_PERCENTILES = "10,25,50,75,90"
+
+ISSUE_API_KEY_REJECTED = "api_key_rejected"
+# The DataHub product whose key each coordinator uses.
+KIND_PRODUCT = {
+    "hourly": "global_spot",
+    "daily": "global_spot",
+    "three_hourly": "global_spot",
+    "warnings": "warnings",
+    "observations": "observations",
+    "bpf": "bpf",
+    "long_range": "bpf",
+    "map_images": "map_images",
+}
+PRODUCT_NAMES = {
+    "global_spot": "site-specific forecast",
+    "bpf": "probabilistic forecast",
+    "warnings": "weather warnings",
+    "observations": "observations",
+    "map_images": "map images",
+    "atmospheric": "atmospheric models",
+}

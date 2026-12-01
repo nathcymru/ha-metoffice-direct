@@ -1,6 +1,6 @@
 # Met Office Direct
 
-A Home Assistant integration for the Met Office DataHub APIs. Runs inside Home Assistant; no additional server or container is required. API credentials are read from YAML secrets and never enter config entries, frontend configuration, image URLs or diagnostics.
+A Home Assistant integration for the Met Office DataHub APIs. Runs inside Home Assistant; no additional server or container is required. API keys are entered in Settings and stored privately in the integration entry; they never enter entity attributes, service responses, frontend configuration, image URLs, logs or diagnostics. Keys in YAML secrets still work for older setups.
 
 Tested against Home Assistant 2026.10.4 with synthetic responses. Provider schemas are validated before data is published; unsupported metadata remains unavailable. Installation-specific credentials, available data and dashboard behavior require live acceptance.
 
@@ -8,7 +8,7 @@ Tested against Home Assistant 2026.10.4 with synthetic responses. Provider schem
 
 In HACS, add `https://github.com/nathcymru/ha-metoffice-direct` as a custom repository with category **Integration**, then download Met Office Direct. For manual installation, copy `custom_components/metoffice_direct` into Home Assistant's `custom_components` directory.
 
-Add the configuration shown in `configuration.example.yaml`, provide its `!secret` values privately in Home Assistant's `secrets.yaml`, then restart Home Assistant. Remove example lines for optional products you do not subscribe to; an unresolved `!secret` prevents configuration validation. The YAML configuration creates one integration entry automatically. Reloading the integration rereads YAML secrets. Keep `secrets.yaml` out of source control and protect Home Assistant backups that contain it.
+Go to **Settings, Devices & services, Add integration**, choose **Met Office Direct** and paste your DataHub keys into the masked fields. Only the site-specific forecast key is required; add a key for any other product you subscribe to. To replace keys, open the integration and choose **Reconfigure** (blank fields keep the stored key). If DataHub rejects a key, Home Assistant shows a repair under **Settings, Repairs** and a reauthentication prompt; either one asks for a working key and reloads the integration. Location, warning regions and the map order are optional YAML, shown in `configuration.example.yaml`; keys in YAML secrets still work, but a key entered in Settings takes priority.
 
 Required subscription: Global Spot. Optional: National Severe Weather Warning Service, Land Observations, Blended Probabilistic Forecast v2, Map Images. Atmospheric credentials can be configured for a later bounded order implementation; no atmospheric model downloads are performed.
 

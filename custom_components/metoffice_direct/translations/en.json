@@ -1,9 +1,70 @@
 {
   "title": "Met Office Direct",
   "config": {
+    "step": {
+      "user": {
+        "title": "Met Office DataHub keys",
+        "description": "Enter the API keys from your Met Office DataHub account. Only the site-specific forecast key is required. The keys are stored privately in Home Assistant.",
+        "data": {
+          "global_spot_key": "Site-specific forecast key",
+          "bpf_key": "Probabilistic forecast key",
+          "warnings_key": "Weather warnings key",
+          "observations_key": "Observations key",
+          "map_images_key": "Map images key",
+          "atmospheric_key": "Atmospheric models key"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Replace a Met Office key",
+        "description": "The Met Office did not accept a stored API key. Enter a working key. Fields left blank keep the key already stored.",
+        "data": {
+          "global_spot_key": "Site-specific forecast key",
+          "bpf_key": "Probabilistic forecast key",
+          "warnings_key": "Weather warnings key",
+          "observations_key": "Observations key",
+          "map_images_key": "Map images key",
+          "atmospheric_key": "Atmospheric models key"
+        }
+      },
+      "reconfigure": {
+        "title": "Replace Met Office keys",
+        "description": "Enter any keys you want to replace. Fields left blank keep the key already stored.",
+        "data": {
+          "global_spot_key": "Site-specific forecast key",
+          "bpf_key": "Probabilistic forecast key",
+          "warnings_key": "Weather warnings key",
+          "observations_key": "Observations key",
+          "map_images_key": "Map images key",
+          "atmospheric_key": "Atmospheric models key"
+        }
+      }
+    },
+    "error": {
+      "invalid_key": "Enter the keys as shown in your Met Office DataHub account, with no spaces. On first setup the site-specific forecast key is needed."
+    },
     "abort": {
-      "yaml_required": "Configure metoffice_direct in configuration.yaml using !secret references, then restart Home Assistant. API keys are kept out of config entries.",
-      "already_configured": "Met Office Direct is already configured."
+      "already_configured": "Met Office Direct is already set up.",
+      "reauth_successful": "The API key was replaced.",
+      "reconfigure_successful": "The API keys were replaced."
+    }
+  },
+  "issues": {
+    "api_key_rejected": {
+      "title": "The Met Office {product} key needs replacing",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Replace the Met Office key",
+            "description": "The Met Office did not accept the stored API key for {product}, so that data cannot be checked. Sign in to your Met Office DataHub account, copy a working key for this product and enter it here.",
+            "data": {
+              "api_key": "API key"
+            }
+          }
+        },
+        "error": {
+          "invalid_key": "Enter the key as shown in your Met Office DataHub account, with no spaces."
+        }
+      }
     }
   }
 }

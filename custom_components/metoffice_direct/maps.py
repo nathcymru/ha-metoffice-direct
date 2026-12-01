@@ -14,10 +14,12 @@ from urllib.parse import quote
 
 from aiohttp import web
 from homeassistant.components.http import KEY_HASS, HomeAssistantView
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .api import ProviderError, utcnow
+from .api import AuthError, ProviderError, utcnow
 from .const import ATTRIBUTION, DOMAIN, INTERVALS, MAX_AGE
+from .keys import clear_key_issue, raise_key_issue
 from .model import timestamp
 
 _LOGGER = logging.getLogger(__name__)
@@ -488,7 +490,12 @@ class MapCoordinator(DataUpdateCoordinator):
             published = True
             await self._remove(set(self.sizes) - keep)
             self.error_code = None
+            clear_key_issue(self.hass, "map_images")
             return data
+        except AuthError as err:
+            self.error_code = str(err)
+            raise_key_issue(self.hass, self.config_entry, err.product)
+            raise ConfigEntryAuthFailed(self.error_code) from None
         except (ProviderError, ValueError, TypeError, KeyError, OSError) as err:
             self.error_code = (
                 str(err)
