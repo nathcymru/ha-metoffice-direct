@@ -5,7 +5,6 @@ from datetime import timedelta
 from urllib.parse import quote
 from xml.etree.ElementTree import ParseError, fromstring
 
-from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import AuthError, ProviderError, utcnow
@@ -105,9 +104,10 @@ class ProviderCoordinator(DataUpdateCoordinator):
             return data
         except AuthError as err:
             self.error_code = str(err)
+            # One repair only: it asks for the new key and reloads. Raising the
+            # reauthentication error as well would put a second prompt on the Repairs page.
             raise_key_issue(self.hass, self.config_entry, err.product)
-            # Starts the reauthentication prompt as well as the repair.
-            raise ConfigEntryAuthFailed(self.error_code) from None
+            raise UpdateFailed(self.error_code) from None
         except (
             ProviderError,
             ValueError,

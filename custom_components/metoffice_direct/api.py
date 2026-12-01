@@ -2,6 +2,7 @@
 
 import asyncio
 import copy
+import hashlib
 import json
 import math
 import os
@@ -127,6 +128,21 @@ class StateStore:
     async def save_cache(self, key, value):
         async with self.lock:
             self.data["cache"][key] = copy.deepcopy(value)
+            await self._save()
+
+    async def use_key(self, product, key, kinds):
+        """Let a replaced key be tried at once instead of waiting out the old key's retry pacing.
+
+        Only a short fingerprint is stored, never the key. Daily request counts stay in force.
+        """
+        fingerprint = hashlib.sha256(key.encode()).hexdigest()[:16]
+        async with self.lock:
+            cache = self.data["cache"]
+            if cache.get(f"key_fingerprint_{product}") == fingerprint:
+                return
+            cache[f"key_fingerprint_{product}"] = fingerprint
+            for kind in kinds:
+                cache.pop(f"attempt_{kind}", None)
             await self._save()
 
 

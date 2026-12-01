@@ -176,3 +176,24 @@ async def test_existing_corrupt_or_empty_ledger_never_resets_allowance(tmp_path,
         assert path.read_text() == content
     finally:
         await hass.async_stop()
+
+
+@pytest.mark.asyncio
+async def test_a_replaced_key_clears_only_its_retry_wait(tmp_path):
+    hass = HomeAssistant(str(tmp_path))
+    try:
+        store = StateStore(hass)
+        await store.load()
+        await store.save_cache("attempt_warnings", utcnow().isoformat())
+        await store.use_key("warnings", "OLD_KEY", ["warnings"])
+        assert store.cache("attempt_warnings") is None
+        # The same key keeps the wait that paces its requests.
+        await store.save_cache("attempt_warnings", utcnow().isoformat())
+        await store.use_key("warnings", "OLD_KEY", ["warnings"])
+        assert store.cache("attempt_warnings") is not None
+        await store.use_key("warnings", "NEW_KEY", ["warnings"])
+        assert store.cache("attempt_warnings") is None
+        # Only a fingerprint is stored, never the key.
+        assert "NEW_KEY" not in json.dumps(store.data)
+    finally:
+        await hass.async_stop()
