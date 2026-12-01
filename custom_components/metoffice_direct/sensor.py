@@ -34,6 +34,9 @@ async def async_setup_entry(hass, entry, async_add_entities):
                     )
                 )
     for coordinator in coordinators.values():
+        # The long range feed is served by an action and has no entities of its own.
+        if coordinator.kind == "long_range":
+            continue
         entities.append(StatusSensor(coordinator))
         entities.append(TimeSensor(coordinator, "fetched_at", "Last successful update"))
         if coordinator.kind in ("hourly", "daily", "three_hourly"):
