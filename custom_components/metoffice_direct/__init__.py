@@ -6,16 +6,18 @@ from dataclasses import dataclass
 import probatio as vol
 from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry
 from homeassistant.const import Platform
-from homeassistant.exceptions import ConfigEntryError
+from homeassistant.core import SupportsResponse
+from homeassistant.exceptions import ConfigEntryError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.reload import async_integration_yaml_config
 
-from .api import Client, StateStore
+from .api import Client, StateStore, utcnow
 from .capabilities import register_capability_action
 from .const import DOMAIN, ROOTS
 from .coordinator import ProviderCoordinator
 from .maps import MapCoordinator, MapImageView
+from .model import spot_series, timestamp
 
 PLATFORMS = [Platform.WEATHER, Platform.SENSOR, Platform.BINARY_SENSOR]
 CONFIG_SCHEMA = vol.Schema(
@@ -45,8 +47,61 @@ class Runtime:
     coordinators: dict[str, ProviderCoordinator | MapCoordinator]
 
 
+def register_forecast_series_action(hass):
+    """Expose every point-forecast field for the hourly, three-hourly and daily series.
+
+    The weather entity is limited to the fields Home Assistant defines, which leaves
+    out visibility and the three-hourly series that the provider supplies.
+    """
+    if hass.services.has_service(DOMAIN, "get_forecast_series"):
+        return
+
+    async def get_series(call):
+        runtime = hass.data.get(DOMAIN, {}).get("runtime")
+        interval = call.data["interval"]
+        coordinator = runtime.coordinators.get(interval) if runtime else None
+        if coordinator is None:
+            raise ServiceValidationError("The Met Office forecast is not configured")
+        data = coordinator.data if coordinator.fresh else None
+        run = timestamp((data or {}).get("model_run"))
+        if not data:
+            return {"available": False, "interval": interval, "forecast": []}
+        return {
+            "available": True,
+            "interval": interval,
+            "model_run": run.isoformat() if run else None,
+            "fetched_at": data.get("fetched_at"),
+            "units": {
+                "temperature": "°C",
+                "speed": "m/s",
+                "pressure": "Pa",
+                "visibility": "m",
+                "humidity": "%",
+                "precipitation": "mm",
+            },
+            "forecast": spot_series(
+                data, utcnow(), floor_to="day" if interval == "daily" else "hour"
+            ),
+        }
+
+    hass.services.async_register(
+        DOMAIN,
+        "get_forecast_series",
+        get_series,
+        vol.Schema(
+            {
+                vol.Optional("interval", default="three_hourly"): vol.In(
+                    ["hourly", "three_hourly", "daily"]
+                )
+            }
+        ),
+        supports_response=SupportsResponse.ONLY,
+    )
+
+
 async def async_setup(hass, config):
     register_capability_action(hass)
+    register_forecast_series_action(hass)
     data = hass.data.setdefault(DOMAIN, {})
     if not data.get("view_registered"):
         hass.http.register_view(MapImageView())

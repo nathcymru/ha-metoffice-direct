@@ -137,6 +137,36 @@ def daily_forecasts(data, now, timezone):
     return result
 
 
+def spot_series(data, now, *, floor_to="hour"):
+    """Return every numeric point-forecast field for each future step, unconverted.
+
+    The weather entity can only publish the fields Home Assistant's forecast schema
+    allows (no visibility, for example). This keeps the provider's own field names
+    and units (m/s, m, Pa, degrees Celsius, per cent) so a dashboard can show them.
+    """
+    rows = []
+    if floor_to == "day":
+        floor = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    else:
+        floor = now.replace(minute=0, second=0, microsecond=0)
+    for row in (data or {}).get("rows", []):
+        stamp = timestamp(row.get("time"))
+        if stamp is None or stamp < floor:
+            continue
+        item = {"datetime": stamp.isoformat()}
+        for key, value in row.items():
+            if key == "time":
+                continue
+            if key.lower().endswith("significantweathercode"):
+                if (code := weather_code(value)) is not None:
+                    item[key] = code
+                continue
+            if (parsed := number(value)) is not None:
+                item[key] = parsed
+        rows.append(item)
+    return rows
+
+
 def parse_observations(payload):
     if not isinstance(payload, list):
         raise ValueError("Invalid observation series")
