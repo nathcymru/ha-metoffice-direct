@@ -1,4 +1,4 @@
-"""Direct Met Office DataHub access with YAML-only credentials."""
+"""Direct Met Office DataHub access; API keys are set in Settings."""
 
 import asyncio
 from dataclasses import dataclass
@@ -9,7 +9,7 @@ import probatio as vol
 from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import SupportsResponse
-from homeassistant.exceptions import ConfigEntryError, ServiceValidationError
+from homeassistant.exceptions import ConfigEntryAuthFailed, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.reload import async_integration_yaml_config
@@ -27,7 +27,7 @@ CONFIG_SCHEMA = vol.Schema(
     {
         vol.Optional(DOMAIN): vol.Schema(
             {
-                vol.Required("global_spot_key"): cv.string,
+                vol.Optional("global_spot_key"): cv.string,
                 **{
                     vol.Optional(f"{product}_key"): cv.string
                     for product in ROOTS
@@ -231,18 +231,21 @@ async def async_setup(hass, config):
 
 async def async_setup_entry(hass, entry: ConfigEntry):
     yaml = await async_integration_yaml_config(hass, DOMAIN)
-    if not yaml or DOMAIN not in yaml:
-        raise ConfigEntryError(
-            "Configure metoffice_direct in configuration.yaml using !secret references"
-        )
-    config = dict(yaml[DOMAIN])
+    # Location, regions and the map order can still come from YAML; keys come from Settings.
+    config = dict(yaml[DOMAIN]) if yaml and DOMAIN in yaml else {"warning_regions": []}
+    config.setdefault("warning_regions", [])
     config.setdefault("latitude", hass.config.latitude)
     config.setdefault("longitude", hass.config.longitude)
-    keys = {
-        product: config.pop(f"{product}_key") for product in ROOTS if config.get(f"{product}_key")
-    }
+    # A key set in Settings wins; keys in YAML secrets keep working for older setups.
+    keys = {}
+    for product in ROOTS:
+        name = f"{product}_key"
+        yaml_key = config.pop(name, None)
+        key = entry.data.get(name) or yaml_key
+        if key:
+            keys[product] = key
     if not keys.get("global_spot"):
-        raise ConfigEntryError("The Global Spot API secret must be configured")
+        raise ConfigEntryAuthFailed("The site-specific forecast API key is not set")
     store = StateStore(hass)
     await store.load()
     location = [config["latitude"], config["longitude"], config["warning_regions"]]

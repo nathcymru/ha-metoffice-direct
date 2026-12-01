@@ -20,6 +20,14 @@ class ProviderError(Exception):
     """Sanitized provider failure, safe for HA's logs."""
 
 
+class AuthError(ProviderError):
+    """DataHub turned a product's API key down."""
+
+    def __init__(self, message, product):
+        super().__init__(message)
+        self.product = product
+
+
 class LimitError(ProviderError):
     """Request blocked by local or provider budget."""
 
@@ -148,14 +156,16 @@ class Client:
 
     async def get(self, product, path, *, params=None, text=False, binary=False):
         if product not in self.keys or not self.keys[product]:
-            raise ProviderError(f"{product}: API key is not configured")
+            raise ProviderError(f"{product}: API key is not configured; add it in Settings")
         if product in self.auth_failed:
-            raise ProviderError(f"{product}: credentials rejected; update YAML secret and reload")
+            raise AuthError(
+                f"{product}: credentials rejected; update the API key in Settings", product
+            )
         url = self.safe_url(product, path if path.startswith("https://") else ROOTS[product] + path)
         async with self.locks[product]:
             if product in self.auth_failed:
-                raise ProviderError(
-                    f"{product}: credentials rejected; update YAML secret and reload"
+                raise AuthError(
+                    f"{product}: credentials rejected; update the API key in Settings", product
                 )
             loop = asyncio.get_running_loop()
             remaining = self.last_request.get(product, 0) + 1 - loop.time()
@@ -180,8 +190,8 @@ class Client:
                 ) as response:
                     if response.status in (401, 403):
                         self.auth_failed.add(product)
-                        raise ProviderError(
-                            f"{product}: authorization rejected ({response.status})"
+                        raise AuthError(
+                            f"{product}: authorization rejected ({response.status})", product
                         )
                     if response.status == 429:
                         now = utcnow()

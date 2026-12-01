@@ -5,10 +5,19 @@ from datetime import timedelta
 from urllib.parse import quote
 from xml.etree.ElementTree import ParseError, fromstring
 
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .api import ProviderError, utcnow
-from .const import BPF_FIELDS, INTERVALS, LONG_RANGE_FIELDS, LONG_RANGE_PERCENTILES, MAX_AGE
+from .api import AuthError, ProviderError, utcnow
+from .const import (
+    BPF_FIELDS,
+    INTERVALS,
+    KIND_PRODUCT,
+    LONG_RANGE_FIELDS,
+    LONG_RANGE_PERCENTILES,
+    MAX_AGE,
+)
+from .keys import clear_key_issue, raise_key_issue
 from .model import (
     parse_bpf,
     parse_bpf_series,
@@ -92,7 +101,13 @@ class ProviderCoordinator(DataUpdateCoordinator):
             data["fetched_at"] = utcnow().isoformat()
             await self.client.store.save_cache(self.kind, data)
             self.error_code = None
+            clear_key_issue(self.hass, KIND_PRODUCT[self.kind])
             return data
+        except AuthError as err:
+            self.error_code = str(err)
+            raise_key_issue(self.hass, self.config_entry, err.product)
+            # Starts the reauthentication prompt as well as the repair.
+            raise ConfigEntryAuthFailed(self.error_code) from None
         except (
             ProviderError,
             ValueError,
