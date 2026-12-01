@@ -99,9 +99,35 @@ def register_forecast_series_action(hass):
     )
 
 
+def register_long_range_action(hass):
+    """Expose the daily percentile series for the outlook beyond the point forecast."""
+    if hass.services.has_service(DOMAIN, "get_long_range"):
+        return
+
+    async def get_long_range(call):
+        runtime = hass.data.get(DOMAIN, {}).get("runtime")
+        coordinator = runtime.coordinators.get("long_range") if runtime else None
+        if coordinator is None:
+            raise ServiceValidationError("The probabilistic forecast is not configured")
+        data = coordinator.data if coordinator.fresh else None
+        if not data:
+            return {"available": False, "series": {}}
+        return {
+            "available": True,
+            "model_run": data.get("model_run"),
+            "fetched_at": data.get("fetched_at"),
+            "series": data.get("series", {}),
+        }
+
+    hass.services.async_register(
+        DOMAIN, "get_long_range", get_long_range, supports_response=SupportsResponse.ONLY
+    )
+
+
 async def async_setup(hass, config):
     register_capability_action(hass)
     register_forecast_series_action(hass)
+    register_long_range_action(hass)
     data = hass.data.setdefault(DOMAIN, {})
     if not data.get("view_registered"):
         hass.http.register_view(MapImageView())
@@ -140,6 +166,8 @@ async def async_setup_entry(hass, entry: ConfigEntry):
     client = Client(async_get_clientsession(hass), store, keys)
     kinds = ["hourly", "daily", "three_hourly"]
     kinds.extend(product for product in ("warnings", "observations", "bpf") if product in keys)
+    if "bpf" in keys:
+        kinds.append("long_range")
     coordinators = {kind: ProviderCoordinator(hass, entry, client, kind, config) for kind in kinds}
     if "map_images" in keys:
         maps = MapCoordinator(hass, entry, client, config)

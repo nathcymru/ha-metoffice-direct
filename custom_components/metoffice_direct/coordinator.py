@@ -8,9 +8,10 @@ from xml.etree.ElementTree import ParseError, fromstring
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import ProviderError, utcnow
-from .const import BPF_FIELDS, INTERVALS, MAX_AGE
+from .const import BPF_FIELDS, INTERVALS, LONG_RANGE_FIELDS, LONG_RANGE_PERCENTILES, MAX_AGE
 from .model import (
     parse_bpf,
+    parse_bpf_series,
     parse_observations,
     parse_spot,
     select_bpf_instance,
@@ -84,6 +85,8 @@ class ProviderCoordinator(DataUpdateCoordinator):
                 data = await self._warnings()
             elif self.kind == "observations":
                 data = await self._observations()
+            elif self.kind == "long_range":
+                data = await self._long_range()
             else:
                 data = await self._bpf()
             if self.kind == "bpf":
@@ -230,5 +233,41 @@ class ProviderCoordinator(DataUpdateCoordinator):
             **parse_bpf(payload, advertised),
             "instance": instance,
             "collection": collection,
+            "model_run": (timestamp(instance).isoformat() if timestamp(instance) else None),
+        }
+
+    async def _long_range(self):
+        """Daily products with several percentiles, for the outlook beyond the point forecast."""
+        collection = self.client.store.cache("bpf_collection")
+        if collection != "uk-spot-percentiles":
+            raise ProviderError(
+                "long_range: waiting for the probabilistic collection to be identified"
+            )
+        path = "/collections/" + quote(collection, safe="")
+        metadata = await self.client.get("bpf", path + "/instances")
+        instances = (
+            metadata
+            if isinstance(metadata, list)
+            else metadata.get("instances", metadata.get("collections", []))
+        )
+        selected = select_bpf_instance(instances, utcnow())
+        instance = selected["id"]
+        advertised = selected.get("parameter_names", {})
+        fields = [field for field in LONG_RANGE_FIELDS if field in advertised]
+        if not fields:
+            raise ProviderError("long_range: no daily products advertised by the instance")
+        payload = await self.client.get(
+            "bpf",
+            path + "/instances/" + quote(instance, safe="") + "/position",
+            params={
+                "coords": f"POINT({self.config['longitude']} {self.config['latitude']})",
+                "parameter-name": ",".join(fields),
+                "percentiles": LONG_RANGE_PERCENTILES,
+                "datetime": utcnow().replace(minute=0, second=0, microsecond=0).isoformat() + "/..",
+            },
+        )
+        return {
+            **parse_bpf_series(payload, set(fields), advertised),
+            "instance": instance,
             "model_run": (timestamp(instance).isoformat() if timestamp(instance) else None),
         }
