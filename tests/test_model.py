@@ -336,3 +336,25 @@ def test_bpf_percentile_metadata_rejects_invalid_or_ambiguous_coordinates(coordi
     metadata = {"windSpeed10m": {"unit": {"symbol": "m s-1"}}}
     with pytest.raises(ValueError, match="percentile|median"):
         parse_bpf(bpf_string_percentile_payload(coordinates, [1] * len(coordinates)), metadata)
+
+
+def test_spot_series_keeps_visibility_and_drops_invalid_values():
+    from custom_components.metoffice_direct.model import spot_series
+
+    data = {
+        "rows": [
+            {"time": (NOW - timedelta(hours=3)).isoformat(), "visibility": 1},
+            {
+                "time": (NOW + timedelta(hours=2)).isoformat(),
+                "visibility": 18000,
+                "screenTemperature": 9.5,
+                "significantWeatherCode": 7,
+                "uvIndex": "n/a",
+            },
+        ]
+    }
+    rows = spot_series(data, NOW)
+    assert len(rows) == 1
+    assert rows[0]["visibility"] == 18000.0
+    assert rows[0]["significantWeatherCode"] == 7
+    assert "uvIndex" not in rows[0]

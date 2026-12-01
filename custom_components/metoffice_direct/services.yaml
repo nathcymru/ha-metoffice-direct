@@ -19,3 +19,16 @@ inspect_capabilities:
             - catalog
             - details
             - coverage
+get_forecast_series:
+  name: Get forecast series
+  description: Return every numeric field of the hourly, three-hourly or daily point forecast, including visibility, in the provider's own units.
+  fields:
+    interval:
+      name: Interval
+      default: three_hourly
+      selector:
+        select:
+          options:
+            - hourly
+            - three_hourly
+            - daily
