@@ -410,22 +410,42 @@ def parse_bpf_series(payload, wanted, parameter_metadata=None):
             if isinstance(unit, dict):
                 unit = unit.get("value")
             kelvin = unit in ("K", "kelvin")
+            times = [t for t in axes.get("t", {}).get("values", []) if timestamp(t)]
+            sizes = dict(zip(names, shape, strict=True))
+            stated = list(names)
+            # The live service labels the axes percentile-first but lays the numbers out time-first.
+            # Percentiles must rise with the percentile number, so the layout that does is the right one.
+            alternative = [n for n in names if n != axis_name] + ([axis_name] if axis_name else [])
+            layouts = [stated] if alternative == stated else [stated, alternative]
+
+            def read(order, t_index, p_index):
+                offset = 0
+                for name in order:
+                    if name == "t":
+                        index = t_index
+                    elif name == axis_name:
+                        index = p_index
+                    else:
+                        index = 0
+                    offset = offset * sizes[name] + index
+                return number(flat[offset])
+
+            def ordered(order):
+                checked = good = 0
+                for t_index in range(len(times)):
+                    row = [read(order, t_index, p_index) for p_index in range(len(percentiles))]
+                    if None in row:
+                        continue
+                    checked += 1
+                    good += all(a <= b for a, b in zip(row, row[1:], strict=False))
+                return checked == 0 or good / checked >= 0.9
+
+            order = next((layout for layout in layouts if ordered(layout)), stated)
             rows = []
-            for t_index, time in enumerate(axes.get("t", {}).get("values", [])):
-                if not timestamp(time):
-                    continue
+            for t_index, time in enumerate(times):
                 entry = {}
                 for p_index, percentile in enumerate(percentiles):
-                    offset = 0
-                    for name, size in zip(names, shape):
-                        if name == "t":
-                            index = t_index
-                        elif name == axis_name:
-                            index = p_index
-                        else:
-                            index = 0
-                        offset = offset * size + index
-                    value = number(flat[offset])
+                    value = read(order, t_index, p_index)
                     if value is not None:
                         entry[percentile] = round(value - 273.15 if kelvin else value, 3)
                 if entry:

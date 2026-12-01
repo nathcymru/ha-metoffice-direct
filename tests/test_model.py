@@ -358,3 +358,35 @@ def test_spot_series_keeps_visibility_and_drops_invalid_values():
     assert rows[0]["visibility"] == 18000.0
     assert rows[0]["significantWeatherCode"] == 7
     assert "uvIndex" not in rows[0]
+
+
+def test_bpf_series_detects_time_first_layout_and_keeps_percentiles_ordered():
+    from custom_components.metoffice_direct.model import parse_bpf_series
+
+    times = ["2026-12-08T00:00:00Z", "2026-12-08T03:00:00Z"]
+    # Labelled percentile-first, but numbers are laid out time-first: (t0: 1,2,3) (t1: 0,10,20).
+    payload = {
+        "parameters": {"airTemperature1p5mMaximumPt12h": {"unit": {"symbol": "Cel"}}},
+        "coverages": [
+            {
+                "domain": {
+                    "axes": {
+                        "t": {"values": times},
+                        "percentiles": {"values": ["25", "50", "75"]},
+                    }
+                },
+                "ranges": {
+                    "airTemperature1p5mMaximumPt12h": {
+                        "axisNames": ["percentiles", "t"],
+                        "shape": [3, 2],
+                        "values": [1, 2, 3, 0, 10, 20],
+                    }
+                },
+            }
+        ],
+    }
+    rows = parse_bpf_series(payload, {"airTemperature1p5mMaximumPt12h"})["series"][
+        "airTemperature1p5mMaximumPt12h"
+    ]["rows"]
+    assert rows[0]["values"] == {"25": 1.0, "50": 2.0, "75": 3.0}
+    assert rows[1]["values"] == {"25": 0.0, "50": 10.0, "75": 20.0}
