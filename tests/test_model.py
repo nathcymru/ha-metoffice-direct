@@ -390,3 +390,28 @@ def test_bpf_series_detects_time_first_layout_and_keeps_percentiles_ordered():
     ]["rows"]
     assert rows[0]["values"] == {"25": 1.0, "50": 2.0, "75": 3.0}
     assert rows[1]["values"] == {"25": 0.0, "50": 10.0, "75": 20.0}
+
+
+def test_warning_geometries_keep_the_newest_outline():
+    from custom_components.metoffice_direct.model import warning_geometries
+
+    old = {"type": "Polygon", "coordinates": [[[0, 0], [0, 1], [1, 1], [0, 0]]]}
+    new = {"type": "Polygon", "coordinates": [[[0, 0], [0, 2], [2, 2], [0, 0]]]}
+    payload = {
+        "features": [
+            {
+                "properties": {"warningId": "a", "modifiedDate": "2026-11-30T10:00:00Z"},
+                "geometry": old,
+            },
+            {
+                "properties": {"warningId": "a", "modifiedDate": "2026-11-30T11:00:00Z"},
+                "geometry": new,
+            },
+            {"properties": {"warningId": "b"}, "geometry": old},
+            {
+                "properties": {"warningId": "c"},
+                "geometry": {"type": "Point", "coordinates": [0, 0]},
+            },
+        ]
+    }
+    assert warning_geometries(payload, ["a", "c"]) == {"a": new}
