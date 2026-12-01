@@ -35,15 +35,23 @@ def test_nearest_series_and_summary():
     series = [
         {
             "id": "1",
-            "station": {"properties": {"label": "Near-Ozone (air)"}, "geometry": {"coordinates": [53.2, -3.1]}},
+            "station": {
+                "properties": {"label": "Near-Ozone (air)"},
+                "geometry": {"coordinates": [53.2, -3.1]},
+            },
             "parameters": {"phenomenon": {"id": "7"}},
         },
         {
             "id": "2",
-            "station": {"properties": {"label": "Far-Ozone (air)"}, "geometry": {"coordinates": [51.0, -1.0]}},
+            "station": {
+                "properties": {"label": "Far-Ozone (air)"},
+                "geometry": {"coordinates": [51.0, -1.0]},
+            },
             "parameters": {"phenomenon": {"id": "7"}},
         },
     ]
     assert nearest_series(series, 53.17, -3.14)["o3"]["id"] == "1"
-    summary = summarise({"o3": {"value": 110, "station": "Near"}, "pm25": {"value": 3, "station": "Near"}})
+    summary = summarise(
+        {"o3": {"value": 110, "station": "Near"}, "pm25": {"value": 3, "station": "Near"}}
+    )
     assert summary["index"] == 4 and summary["band"] == "Moderate"

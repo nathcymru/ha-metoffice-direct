@@ -33,7 +33,9 @@ NAMES = {
 
 
 def band(index):
-    return "Low" if index <= 3 else "Moderate" if index <= 6 else "High" if index <= 9 else "Very high"
+    return (
+        "Low" if index <= 3 else "Moderate" if index <= 6 else "High" if index <= 9 else "Very high"
+    )
 
 
 def index_for(pollutant, value):
@@ -84,7 +86,9 @@ def nearest_forecast(feed_text, lat, lon):
         "place": title.title(),
         "distance_km": round(distance, 1),
         "published": published,
-        "days": [{"day": day, "index": int(value), "band": band(int(value))} for day, value in days],
+        "days": [
+            {"day": day, "index": int(value), "band": band(int(value))} for day, value in days
+        ],
     }
 
 

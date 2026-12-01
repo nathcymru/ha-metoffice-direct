@@ -5,7 +5,6 @@ from dataclasses import dataclass
 from datetime import timedelta
 
 import aiohttp
-
 import probatio as vol
 from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry
 from homeassistant.const import Platform
@@ -171,7 +170,7 @@ def register_air_quality_action(hass):
                 "forecast": forecast,
                 "current": air_quality.summarise(readings),
             }
-        except (aiohttp.ClientError, TimeoutError, ValueError, KeyError, TypeError):
+        except aiohttp.ClientError, TimeoutError, ValueError, KeyError, TypeError:
             if cache.get("result", {}).get("available"):
                 return cache["result"]
             return result
