@@ -17,7 +17,7 @@ from homeassistant.helpers.reload import async_integration_yaml_config
 from . import air_quality
 from .api import Client, StateStore, utcnow
 from .capabilities import register_capability_action
-from .const import DOMAIN, ROOTS
+from .const import DOMAIN, KIND_PRODUCT, ROOTS
 from .coordinator import ProviderCoordinator
 from .maps import MapCoordinator, MapImageView
 from .model import spot_series, timestamp, warning_geometries
@@ -248,6 +248,10 @@ async def async_setup_entry(hass, entry: ConfigEntry):
         raise ConfigEntryAuthFailed("The site-specific forecast API key is not set")
     store = StateStore(hass)
     await store.load()
+    # A replaced key is tried at once rather than after the old key's retry wait.
+    for product, key in keys.items():
+        kinds = [kind for kind, owner in KIND_PRODUCT.items() if owner == product]
+        await store.use_key(product, key, kinds)
     location = [config["latitude"], config["longitude"], config["warning_regions"]]
     if store.cache("configured_location") != location:
         # Preserve request counters across a location change, discard old location data.

@@ -14,7 +14,6 @@ from urllib.parse import quote
 
 from aiohttp import web
 from homeassistant.components.http import KEY_HASS, HomeAssistantView
-from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import AuthError, ProviderError, utcnow
@@ -495,7 +494,7 @@ class MapCoordinator(DataUpdateCoordinator):
         except AuthError as err:
             self.error_code = str(err)
             raise_key_issue(self.hass, self.config_entry, err.product)
-            raise ConfigEntryAuthFailed(self.error_code) from None
+            raise UpdateFailed(self.error_code) from None
         except (ProviderError, ValueError, TypeError, KeyError, OSError) as err:
             self.error_code = (
                 str(err)
