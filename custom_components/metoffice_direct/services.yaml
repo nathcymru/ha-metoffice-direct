@@ -35,3 +35,6 @@ get_forecast_series:
 get_long_range:
   name: Get long range series
   description: Return the daily temperature, wind, rain, sunshine and UV products with the 10th, 25th, 50th, 75th and 90th percentiles.
+get_air_quality:
+  name: Get air quality
+  description: Return the Daily Air Quality Index for the home location, with current readings from the nearest monitoring stations and the five day forecast.

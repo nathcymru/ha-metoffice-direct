@@ -2,6 +2,9 @@
 
 import asyncio
 from dataclasses import dataclass
+from datetime import timedelta
+
+import aiohttp
 
 import probatio as vol
 from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry
@@ -12,6 +15,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.reload import async_integration_yaml_config
 
+from . import air_quality
 from .api import Client, StateStore, utcnow
 from .capabilities import register_capability_action
 from .const import DOMAIN, ROOTS
@@ -124,10 +128,66 @@ def register_long_range_action(hass):
     )
 
 
+def register_air_quality_action(hass):
+    """Expose the Daily Air Quality Index for the home location from the public UK-AIR feeds."""
+    if hass.services.has_service(DOMAIN, "get_air_quality"):
+        return
+
+    async def get_air_quality(call):
+        cache = hass.data.setdefault(DOMAIN, {}).setdefault("air_quality", {})
+        now = utcnow()
+        if cache.get("at") and now - cache["at"] < timedelta(minutes=30):
+            return cache["result"]
+        lat, lon = hass.config.latitude, hass.config.longitude
+        session = async_get_clientsession(hass)
+        result = {"available": False}
+        try:
+            timeout = aiohttp.ClientTimeout(total=40)
+            async with session.get(air_quality.FORECAST_URL, timeout=timeout) as response:
+                response.raise_for_status()
+                forecast = air_quality.nearest_forecast(await response.text(), lat, lon)
+            readings = {}
+            async with session.get(
+                air_quality.SOS_URL + "/timeseries", params={"expanded": "true"}, timeout=timeout
+            ) as response:
+                response.raise_for_status()
+                found = air_quality.nearest_series(await response.json(), lat, lon)
+            for pollutant, series in found.items():
+                hours = air_quality.POLLUTANTS[pollutant][2]
+                async with session.get(
+                    f"{air_quality.SOS_URL}/timeseries/{series['id']}/getData",
+                    params={"timespan": air_quality.window_for(hours, now)},
+                    timeout=timeout,
+                ) as response:
+                    response.raise_for_status()
+                    values = (await response.json()).get("values", [])
+                readings[pollutant] = {
+                    "value": air_quality.running_mean(values, hours),
+                    "station": series["station"],
+                }
+            result = {
+                "available": True,
+                "fetched_at": now.isoformat(),
+                "forecast": forecast,
+                "current": air_quality.summarise(readings),
+            }
+        except (aiohttp.ClientError, TimeoutError, ValueError, KeyError, TypeError):
+            if cache.get("result", {}).get("available"):
+                return cache["result"]
+            return result
+        cache["at"], cache["result"] = now, result
+        return result
+
+    hass.services.async_register(
+        DOMAIN, "get_air_quality", get_air_quality, supports_response=SupportsResponse.ONLY
+    )
+
+
 async def async_setup(hass, config):
     register_capability_action(hass)
     register_forecast_series_action(hass)
     register_long_range_action(hass)
+    register_air_quality_action(hass)
     data = hass.data.setdefault(DOMAIN, {})
     if not data.get("view_registered"):
         hass.http.register_view(MapImageView())
