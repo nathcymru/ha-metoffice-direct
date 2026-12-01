@@ -32,3 +32,6 @@ get_forecast_series:
             - hourly
             - three_hourly
             - daily
+get_long_range:
+  name: Get long range series
+  description: Return the daily temperature, wind, rain, sunshine and UV products with the 10th, 25th, 50th, 75th and 90th percentiles.

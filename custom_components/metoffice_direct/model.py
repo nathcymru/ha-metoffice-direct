@@ -374,6 +374,89 @@ def warning_summary(payload, now, latitude, longitude, regions):
     }
 
 
+def parse_bpf_series(payload, wanted, parameter_metadata=None):
+    """Keep every returned percentile for the wanted parameters; nothing is guessed or merged."""
+    if not isinstance(payload, dict) or not isinstance(payload.get("coverages"), list):
+        raise ValueError("Invalid BPF coverage collection")
+    parameters = payload.get("parameters", {})
+    result = {}
+    for coverage in payload["coverages"]:
+        axes = coverage.get("domain", {}).get("axes", {})
+        for key, values in coverage.get("ranges", {}).items():
+            if key not in wanted:
+                continue
+            names, shape = values.get("axisNames", []), values.get("shape", [])
+            flat = values.get("values", [])
+            if len(names) != len(shape) or "t" not in names or math.prod(shape) != len(flat):
+                raise ValueError("Invalid BPF array dimensions")
+            axis_name = next((n for n in names if "percentile" in n.lower()), None)
+            percentiles = ["50"]
+            if axis_name:
+                raw = axes.get(axis_name, {}).get("values", [])
+                if len(raw) != shape[names.index(axis_name)]:
+                    raise ValueError("Invalid BPF percentile coordinates")
+                try:
+                    percentiles = [str(int(float(v))) for v in raw]
+                except TypeError, ValueError:
+                    raise ValueError("Invalid BPF percentile coordinates") from None
+            for name, size in zip(names, shape):
+                if name not in ("t", axis_name) and size != 1:
+                    raise ValueError("Unsupported BPF non-time dimension")
+            unit = (
+                parameters.get(key, {})
+                .get("unit", (parameter_metadata or {}).get(key, {}).get("unit", {}))
+                .get("symbol")
+            )
+            if isinstance(unit, dict):
+                unit = unit.get("value")
+            kelvin = unit in ("K", "kelvin")
+            times = [t for t in axes.get("t", {}).get("values", []) if timestamp(t)]
+            sizes = dict(zip(names, shape, strict=True))
+            stated = list(names)
+            # The live service labels the axes percentile-first but lays the numbers out time-first.
+            # Percentiles must rise with the percentile number, so the layout that does is the right one.
+            alternative = [n for n in names if n != axis_name] + ([axis_name] if axis_name else [])
+            layouts = [stated] if alternative == stated else [stated, alternative]
+
+            def read(order, t_index, p_index):
+                offset = 0
+                for name in order:
+                    if name == "t":
+                        index = t_index
+                    elif name == axis_name:
+                        index = p_index
+                    else:
+                        index = 0
+                    offset = offset * sizes[name] + index
+                return number(flat[offset])
+
+            def ordered(order):
+                checked = good = 0
+                for t_index in range(len(times)):
+                    row = [read(order, t_index, p_index) for p_index in range(len(percentiles))]
+                    if None in row:
+                        continue
+                    checked += 1
+                    good += all(a <= b for a, b in zip(row, row[1:], strict=False))
+                return checked == 0 or good / checked >= 0.9
+
+            order = next((layout for layout in layouts if ordered(layout)), stated)
+            rows = []
+            for t_index, time in enumerate(times):
+                entry = {}
+                for p_index, percentile in enumerate(percentiles):
+                    value = read(order, t_index, p_index)
+                    if value is not None:
+                        entry[percentile] = round(value - 273.15 if kelvin else value, 3)
+                if entry:
+                    rows.append({"time": time, "values": entry})
+            if rows:
+                result[key] = {"unit": "°C" if kelvin else unit, "rows": rows}
+    if not result:
+        raise ValueError("No supported BPF series returned")
+    return {"series": result}
+
+
 def select_bpf_instance(instances, now):
     """Select an explicitly advertised instance, including the named blended stream."""
     if (

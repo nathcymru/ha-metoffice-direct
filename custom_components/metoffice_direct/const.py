@@ -29,6 +29,7 @@ INTERVALS = {
     "warnings": timedelta(minutes=1),
     "observations": timedelta(minutes=15),
     "bpf": timedelta(hours=2),
+    "long_range": timedelta(hours=6),
     "map_images": timedelta(hours=1),
 }
 MAX_AGE = {
@@ -38,6 +39,7 @@ MAX_AGE = {
     "warnings": timedelta(minutes=10),
     "observations": timedelta(hours=3),
     "bpf": timedelta(hours=6),
+    "long_range": timedelta(hours=24),
     "map_images": timedelta(hours=3),
 }
 CONDITIONS = {
@@ -100,3 +102,17 @@ BPF_FIELDS = {
     "visibilityInAir1p5m": ("Visibility median", "m", "distance"),
     "ultravioletIndex": ("UV index median", "UV index", None),
 }
+# Daily products from the blended probabilistic forecast, used for the ten and fourteen day outlook.
+# Every advertised percentile is kept so the outlook can state a range, not a single guess.
+LONG_RANGE_FIELDS = (
+    "airTemperature1p5mMaximumPt12h",
+    "airTemperature1p5mMinimumPt12h",
+    "weatherCodeMode3hourPt24h",
+    "lweThicknessOfPrecipitationAmountSumPt24h",
+    "windSpeed10mMeanPt24h",
+    "windSpeedOfGust10mMaximumPt24h",
+    "ultravioletIndexMaximumPt24h",
+    "durationOfSunshineSumPt24h",
+    "windFromDirection10mMean",
+)
+LONG_RANGE_PERCENTILES = "10,25,50,75,90"

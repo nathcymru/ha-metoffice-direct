@@ -8,9 +8,10 @@ from xml.etree.ElementTree import ParseError, fromstring
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import ProviderError, utcnow
-from .const import BPF_FIELDS, INTERVALS, MAX_AGE
+from .const import BPF_FIELDS, INTERVALS, LONG_RANGE_FIELDS, LONG_RANGE_PERCENTILES, MAX_AGE
 from .model import (
     parse_bpf,
+    parse_bpf_series,
     parse_observations,
     parse_spot,
     select_bpf_instance,
@@ -20,6 +21,8 @@ from .model import (
 
 _LOGGER = logging.getLogger(__name__)
 BPF_PARSER_REVISION = 2
+# Bumped when a parser changes, so cached results from the old parser are discarded and refetched.
+PARSER_REVISIONS = {"bpf": BPF_PARSER_REVISION, "long_range": 2}
 
 
 class ProviderCoordinator(DataUpdateCoordinator):
@@ -33,17 +36,18 @@ class ProviderCoordinator(DataUpdateCoordinator):
         )
         self.client, self.kind, self.config = client, kind, config
         self.data = client.store.cache(kind)
+        revision = PARSER_REVISIONS.get(kind)
+        if revision and (self.data or {}).get("parser_revision") != revision:
+            self.data = None
         self.error_code = None
 
     @property
     def fresh(self):
         fetched = timestamp((self.data or {}).get("fetched_at"))
+        revision = PARSER_REVISIONS.get(self.kind)
         return bool(
             self.last_update_success
-            and (
-                self.kind != "bpf"
-                or (self.data or {}).get("parser_revision") == BPF_PARSER_REVISION
-            )
+            and (revision is None or (self.data or {}).get("parser_revision") == revision)
             and fetched
             and timedelta(0) <= utcnow() - fetched < MAX_AGE[self.kind]
         )
@@ -52,13 +56,10 @@ class ProviderCoordinator(DataUpdateCoordinator):
         try:
             cached = self.client.store.cache(self.kind)
             fetched = timestamp((cached or {}).get("fetched_at"))
-            parser_current = (
-                self.kind != "bpf"
-                or self.client.store.cache("bpf_attempt_parser_revision") == BPF_PARSER_REVISION
-            )
-            cache_current = (
-                self.kind != "bpf" or (cached or {}).get("parser_revision") == BPF_PARSER_REVISION
-            )
+            revision = PARSER_REVISIONS.get(self.kind)
+            attempt_key = f"{self.kind}_attempt_parser_revision"
+            parser_current = revision is None or self.client.store.cache(attempt_key) == revision
+            cache_current = revision is None or (cached or {}).get("parser_revision") == revision
             if (
                 cache_current
                 and fetched
@@ -73,10 +74,8 @@ class ProviderCoordinator(DataUpdateCoordinator):
                 and timedelta(0) <= utcnow() - attempted < INTERVALS[self.kind]
             ):
                 raise ProviderError(f"{self.kind}: scheduled retry pending")
-            if self.kind == "bpf":
-                await self.client.store.save_cache(
-                    "bpf_attempt_parser_revision", BPF_PARSER_REVISION
-                )
+            if revision:
+                await self.client.store.save_cache(attempt_key, revision)
             await self.client.store.save_cache("attempt_" + self.kind, utcnow().isoformat())
             if self.kind in ("hourly", "daily", "three_hourly"):
                 data = await self._spot()
@@ -84,10 +83,12 @@ class ProviderCoordinator(DataUpdateCoordinator):
                 data = await self._warnings()
             elif self.kind == "observations":
                 data = await self._observations()
+            elif self.kind == "long_range":
+                data = await self._long_range()
             else:
                 data = await self._bpf()
-            if self.kind == "bpf":
-                data["parser_revision"] = BPF_PARSER_REVISION
+            if revision:
+                data["parser_revision"] = revision
             data["fetched_at"] = utcnow().isoformat()
             await self.client.store.save_cache(self.kind, data)
             self.error_code = None
@@ -230,5 +231,41 @@ class ProviderCoordinator(DataUpdateCoordinator):
             **parse_bpf(payload, advertised),
             "instance": instance,
             "collection": collection,
+            "model_run": (timestamp(instance).isoformat() if timestamp(instance) else None),
+        }
+
+    async def _long_range(self):
+        """Daily products with several percentiles, for the outlook beyond the point forecast."""
+        collection = self.client.store.cache("bpf_collection")
+        if collection != "uk-spot-percentiles":
+            raise ProviderError(
+                "long_range: waiting for the probabilistic collection to be identified"
+            )
+        path = "/collections/" + quote(collection, safe="")
+        metadata = await self.client.get("bpf", path + "/instances")
+        instances = (
+            metadata
+            if isinstance(metadata, list)
+            else metadata.get("instances", metadata.get("collections", []))
+        )
+        selected = select_bpf_instance(instances, utcnow())
+        instance = selected["id"]
+        advertised = selected.get("parameter_names", {})
+        fields = [field for field in LONG_RANGE_FIELDS if field in advertised]
+        if not fields:
+            raise ProviderError("long_range: no daily products advertised by the instance")
+        payload = await self.client.get(
+            "bpf",
+            path + "/instances/" + quote(instance, safe="") + "/position",
+            params={
+                "coords": f"POINT({self.config['longitude']} {self.config['latitude']})",
+                "parameter-name": ",".join(fields),
+                "percentiles": LONG_RANGE_PERCENTILES,
+                "datetime": utcnow().replace(minute=0, second=0, microsecond=0).isoformat() + "/..",
+            },
+        )
+        return {
+            **parse_bpf_series(payload, set(fields), advertised),
+            "instance": instance,
             "model_run": (timestamp(instance).isoformat() if timestamp(instance) else None),
         }
