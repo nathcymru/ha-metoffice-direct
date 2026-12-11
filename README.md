@@ -2,7 +2,7 @@
 
 A Home Assistant integration for the Met Office DataHub APIs. Runs inside Home Assistant; no additional server or container is required. API keys are entered in Settings and stored privately in the integration entry; they never enter entity attributes, service responses, frontend configuration, image URLs, logs or diagnostics. Keys in YAML secrets still work for older setups.
 
-Tested against Home Assistant 2026.10.4 with synthetic responses. Provider schemas are validated before data is published; unsupported metadata remains unavailable. Installation-specific credentials, available data and dashboard behavior require live acceptance.
+Automated tests run against Home Assistant Core 2026.12.2 with synthetic responses. Provider schemas are validated before data is published; unsupported metadata remains unavailable. Installation-specific credentials, available data and dashboard behavior require live acceptance.
 
 ## Installation
 
@@ -84,7 +84,7 @@ Administrators can use `metoffice_direct.inspect_capabilities` for a bounded sch
 
 ## Development and validation
 
-Use a Python environment containing Home Assistant 2026.10.4 and pytest/pytest-asyncio. Run `python -m pytest`, `ruff check .`, and `ruff format --check .`. Tests use invented values and images; official evaluation sample payloads are not redistributed.
+Use a Python environment containing Home Assistant Core 2026.12.2 and pytest/pytest-asyncio. Run `python -m pytest`, `ruff check .`, and `ruff format --check .`. Tests use invented values and images; official evaluation sample payloads are not redistributed.
 
 Before live cutover, verify authenticated hourly/daily field names and units; station selection; BPF v2 collection/instance metadata; warning feed and geometry; map metadata and PNGs; entity registry IDs; forecast actions; dashboard subscriptions; and restart/reload recovery. Keep the previous integrations available until their replacements pass these checks.
 

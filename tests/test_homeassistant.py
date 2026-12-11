@@ -1,4 +1,4 @@
-"""Real HA 2026.10 classes, synthetic provider transport and timestamps."""
+"""Real Home Assistant classes, synthetic provider transport and timestamps."""
 
 from datetime import timedelta
 from types import MappingProxyType, SimpleNamespace
@@ -69,7 +69,9 @@ async def test_real_weather_conversion_preserves_rh_and_dew_point(tmp_path):
         assert weather.condition == "clear-night"
         attrs = weather.state_attributes
         assert attrs["wind_speed"] == pytest.approx(7.2)
-        assert attrs["wind_speed_unit"] == "km/h"
+        # Core 2026.12 moved weather units from state attributes to capabilities.
+        display_attrs = {**attrs, **(weather.capability_attributes or {})}
+        assert display_attrs["wind_speed_unit"] == "km/h"
         converted = weather._convert_forecast(await weather.async_forecast_hourly())[0]
         assert converted["humidity"] == 90
         assert converted["dew_point"] == 1.5
